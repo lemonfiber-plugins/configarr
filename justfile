@@ -1,4 +1,4 @@
-# Task runner for lemonfiber/plugin-configarr. `just` with no argument lists these.
+# Task runner for lemonfiber-plugins/configarr. `just` with no argument lists these.
 default:
     @just --list
 
