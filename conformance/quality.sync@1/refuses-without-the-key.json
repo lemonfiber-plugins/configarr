@@ -1,5 +1,5 @@
 {
-  "recorded_from": "ghcr.io/raydak-labs/configarr@sha256:03f3c5f10bb24ee474b43c5646b9799324baf8376577969566fc424ca99dfe48",
+  "recorded_from": "ghcr.io/raydak-labs/configarr@sha256:e7dcbeaff38558c27da0f7544609912a75e7ec56cb8cbf32cb14f115d5cf0b27",
   "note": "Asked without the plugin's key: the kit refuses it before the adapter is reached.",
   "request": {"method": "POST", "path": "/lemonfiber/quality.sync/v1/apply", "accept": "application/json"},
   "response": {"status": 401}
