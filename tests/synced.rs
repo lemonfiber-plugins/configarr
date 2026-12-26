@@ -14,6 +14,7 @@ use configarr_adapter::configarr::{Configarr, CONFIGURATION, REPORT};
 use lemonfiber_ports::media::preset::Preset;
 use lemonfiber_ports::media::Kind;
 use lemonfiber_ports::service::{Catalogued, Profiled, Syncing as _};
+use lemonfiber_ports::Instant;
 use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
 
@@ -95,7 +96,8 @@ async fn every_preset_is_answered_as_configarr_synced_its_profile() {
                 .get("generatedAt")
                 .and_then(serde_json::Value::as_str)
                 .and_then(|at| OffsetDateTime::parse(at, &Rfc3339).ok())
-                .map(OffsetDateTime::unix_timestamp);
+                .and_then(|at| u64::try_from(at.unix_timestamp()).ok())
+                .map(Instant::from_seconds);
             let asked = Profiled {
                 which,
                 host: "curator".to_owned(),

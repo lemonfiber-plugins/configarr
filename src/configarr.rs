@@ -31,6 +31,7 @@ use lemonfiber_ports::media::Kind;
 use lemonfiber_ports::service::{
     Applied, Catalogued, Edited, Failure, Intended, Profiled, Reapplied, Syncing,
 };
+use lemonfiber_ports::Instant;
 use sha2::{Digest as _, Sha256};
 use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
@@ -298,7 +299,7 @@ impl Configarr {
     /// When Configarr last synced the curator of `which`, as `configuration` names its
     /// instances, in whole Unix seconds: none where no report is there, the last run was
     /// a dry run, or the run it reports synced none of them.
-    async fn ran(&self, configuration: &str, which: Kind) -> Result<Option<i64>, Failure> {
+    async fn ran(&self, configuration: &str, which: Kind) -> Result<Option<Instant>, Failure> {
         let Some(text) = self.read(REPORT).await? else {
             return Ok(None);
         };
@@ -314,7 +315,11 @@ impl Configarr {
             return Ok(None);
         }
         OffsetDateTime::parse(&report.generated, &Rfc3339)
-            .map(|generated| Some(generated.unix_timestamp()))
+            .map(|generated| {
+                u64::try_from(generated.unix_timestamp())
+                    .ok()
+                    .map(Instant::from_seconds)
+            })
             .map_err(|_| unreported())
     }
 }
