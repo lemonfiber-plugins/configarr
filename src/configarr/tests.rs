@@ -372,7 +372,7 @@ fn every_secret_the_shipped_configuration_names_is_shipped_blank() {
 const SERIES_GUIDES: &str = "repos/trash-guides/docs/json/sonarr";
 
 /// When the reports below were generated, in whole Unix seconds.
-const GENERATED: i64 = 1_796_231_316;
+const GENERATED: u64 = 1_796_231_316;
 
 /// `directory` holding guides for series in which the Balanced profile names one format.
 fn guides(directory: &Directory) {
@@ -421,7 +421,7 @@ async fn a_preset_is_answered_from_the_guides_and_the_report_of_the_last_run() {
         (
             false,
             r#"{"arrType": "SONARR", "instanceName": "series", "entries": []}"#,
-            Some(GENERATED),
+            Some(lemonfiber_ports::Instant::from_seconds(GENERATED)),
         ),
         (
             true,
