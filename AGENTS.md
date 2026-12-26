@@ -35,8 +35,8 @@ says how the catalogue pins this repository and how lemonfiber carries it.
   by `lemonfiber plugin record .` at the commit `targets.toml` names, the adapter
   alone over a copy of Configarr's starting files, since a scheduled service is
   never started to be recorded (`ARCH-R296`). Re-record whenever the adapter's
-  answers or Configarr's digest change. `tests/conformance.rs` reads every
-  recording with the core's own client.
+  answers or Configarr's digest change. `tests/conformance.rs` holds every
+  recording to the core's one judge.
 - **Its proofs' recordings sit under `recordings/configarr/`**, and its starting
   files under `config/configarr/` (`ARCH-R271`). Each proof is a run with no
   network, so only the lines it keeps are recorded.
