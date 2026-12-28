@@ -1,5 +1,5 @@
 {
-  "recorded_from": "ghcr.io/raydak-labs/configarr@sha256:03f3c5f10bb24ee474b43c5646b9799324baf8376577969566fc424ca99dfe48",
+  "recorded_from": "ghcr.io/raydak-labs/configarr@sha256:e7dcbeaff38558c27da0f7544609912a75e7ec56cb8cbf32cb14f115d5cf0b27",
   "note": "The configuration is the one the adapter wrote, so putting the profiles back replaces nothing and is the preset applied again, taking hold on the run a restart owes Configarr.",
   "request": {"method": "POST", "path": "/lemonfiber/quality.sync/v1/reapply", "accept": "application/json"},
   "response": {
