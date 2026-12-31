@@ -1,5 +1,8 @@
 name: runs
-on: [pull_request]
+on:
+  push:
+    branches: [probe/offers-1]
+
 permissions:
   contents: read
 jobs:
