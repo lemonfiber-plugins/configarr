@@ -2,6 +2,7 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
 use lemonfiber_adapter_kit::shared::Shared;
+use lemonfiber_adapter_kit::shared::Unshared;
 use lemonfiber_ports::media::preset::Preset;
 use lemonfiber_ports::media::Kind;
 use lemonfiber_ports::service::{Applied, Catalogued, Failure, Profiled, Syncing as _};
@@ -579,10 +580,8 @@ fn run(second: u64, kinds: &[Kind]) -> String {
 }
 
 /// When [`run`]'s run at `second` was.
-fn at(second: u64) -> Option<lemonfiber_ports::Instant> {
-    Some(lemonfiber_ports::Instant::from_seconds(
-        GENERATED - 36 + second,
-    ))
+fn at(second: u64) -> lemonfiber_ports::Instant {
+    lemonfiber_ports::Instant::from_seconds(GENERATED - 36 + second)
 }
 
 #[tokio::test]
@@ -597,22 +596,31 @@ async fn a_curator_whose_sync_failed_keeps_when_it_was_last_synced() {
     reported(&run(1, &[Kind::Tv, Kind::Movies]));
     assert!(configarr.noted().await.is_ok());
     reported(&run(2, &[Kind::Movies]));
-    assert_eq!(configarr.ran(SHIPPED, Kind::Tv).await.ok(), Some(at(1)));
+    assert_eq!(
+        configarr.ran(SHIPPED, Kind::Tv).await.ok(),
+        Some(Some(at(1)))
+    );
     assert!(configarr.noted().await.is_ok());
 
     let started_again = Configarr::at(&directory.0, &own.0);
     for text in [run(2, &[Kind::Movies]), "{".to_owned()] {
         reported(&text);
-        assert_eq!(started_again.ran(SHIPPED, Kind::Tv).await.ok(), Some(at(1)));
+        assert_eq!(
+            started_again.ran(SHIPPED, Kind::Tv).await.ok(),
+            Some(Some(at(1)))
+        );
         assert_eq!(
             started_again.ran(SHIPPED, Kind::Movies).await.ok(),
-            Some(at(2))
+            Some(Some(at(2)))
         );
     }
 
     let _ = std::fs::write(own.0.join(KEPT), "{");
     reported(&run(3, &[Kind::Tv]));
-    assert_eq!(started_again.ran(SHIPPED, Kind::Tv).await.ok(), Some(at(3)));
+    assert_eq!(
+        started_again.ran(SHIPPED, Kind::Tv).await.ok(),
+        Some(Some(at(3)))
+    );
 }
 
 #[tokio::test]
@@ -628,10 +636,16 @@ async fn a_curator_at_another_address_was_never_synced_until_it_is() {
         .is_ok());
     let moved = directory.file(CONFIGURATION);
 
-    assert_eq!(configarr.ran(SHIPPED, Kind::Tv).await.ok(), Some(at(1)));
+    assert_eq!(
+        configarr.ran(SHIPPED, Kind::Tv).await.ok(),
+        Some(Some(at(1)))
+    );
     assert_eq!(configarr.ran(&moved, Kind::Tv).await.ok(), Some(None));
     let _ = std::fs::write(directory.0.join(REPORT), run(2, &[Kind::Tv]));
-    assert_eq!(configarr.ran(&moved, Kind::Tv).await.ok(), Some(at(2)));
+    assert_eq!(
+        configarr.ran(&moved, Kind::Tv).await.ok(),
+        Some(Some(at(2)))
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -649,7 +663,10 @@ async fn each_run_is_kept_with_nobody_asking() {
     assert!(waited().await.is_err());
     let _ = std::fs::remove_file(directory.0.join(REPORT));
 
-    assert_eq!(configarr.ran(SHIPPED, Kind::Tv).await.ok(), Some(at(1)));
+    assert_eq!(
+        configarr.ran(SHIPPED, Kind::Tv).await.ok(),
+        Some(Some(at(1)))
+    );
     assert!(configarr.noted().await.is_ok());
 }
 
@@ -676,4 +693,21 @@ async fn a_preset_is_applied_though_the_last_run_cannot_be_kept() {
         .await;
 
     assert_eq!(applied.ok(), Some(Applied::OnRestart));
+}
+
+#[test]
+fn a_file_that_cannot_be_used_is_named_where_the_adapter_knows_it() {
+    let said = |why| match super::unshared(why) {
+        Failure::Refused { detail, .. } => detail,
+        other => format!("{other:?}"),
+    };
+
+    assert_eq!(
+        said(Unshared::Large(CONFIGURATION.to_owned())),
+        format!("{CONFIGURATION} is larger than the adapter reads")
+    );
+    assert_eq!(
+        said(Unshared::Linked("elsewhere".to_owned())),
+        "a file in Configarr's directory is a link or not a plain file"
+    );
 }

@@ -88,7 +88,7 @@ fn configarr_clones_the_guides_and_writes_its_report_where_the_adapter_reads_the
 }
 
 /// The manifest's service for Configarr itself.
-fn configarr() -> Option<lemonfiber_plugin::schema::Service> {
+fn configarr() -> Option<lemonfiber_plugin::Service> {
     let read: Result<lemonfiber_plugin::Manifest, _> = toml::from_str(&manifest());
     read.ok()?
         .services
