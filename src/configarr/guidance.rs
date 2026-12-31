@@ -197,14 +197,35 @@ fn sectioned(config: &str) -> Vec<Line<'_>> {
         .collect()
 }
 
-/// The name of each instance `config` configures under the section of `kind`.
+/// One instance `config` configures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Instance<'a> {
+    /// Its name.
+    pub name: &'a str,
+    /// The address it is reached at, empty where it is given none.
+    pub base_url: &'a str,
+}
+
+/// Each instance `config` configures under the section of `kind`.
 #[must_use]
-pub fn instances(config: &str, kind: Kind) -> Vec<&str> {
-    sectioned(config)
-        .into_iter()
-        .filter(|line| line.kind == Some(kind) && line.instance)
-        .map(|line| without_comment(line.text).trim().trim_end_matches(':'))
-        .collect()
+pub fn instances(config: &str, kind: Kind) -> Vec<Instance<'_>> {
+    let mut found: Vec<Instance<'_>> = Vec::new();
+    for line in sectioned(config) {
+        if line.kind != Some(kind) {
+            continue;
+        }
+        if line.instance {
+            found.push(Instance {
+                name: without_comment(line.text).trim().trim_end_matches(':'),
+                base_url: "",
+            });
+        } else if let (true, Some(base_url), Some(last)) =
+            (line.key, value_of(line.text, "base_url"), found.last_mut())
+        {
+            last.base_url = base_url;
+        }
+    }
+    found
 }
 
 /// The lines of the block under a key indented `width`, from `at`, and the line after.

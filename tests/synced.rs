@@ -79,7 +79,7 @@ fn configuration() -> Directory {
 async fn every_preset_is_answered_as_configarr_synced_its_profile() {
     let directory = configuration();
     assert!(directory.0.join(CONFIGURATION).is_file());
-    let configarr = Configarr::at(&directory.0);
+    let configarr = Configarr::at(&directory.0, &directory.0);
 
     for which in [Kind::Tv, Kind::Movies] {
         for preset in Preset::ALL {

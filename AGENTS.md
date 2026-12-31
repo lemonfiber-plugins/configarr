@@ -28,6 +28,14 @@ says how the catalogue pins this repository and how lemonfiber carries it.
   it speaks no contract, publishes no port and provides nothing. It runs as the
   operator's uid under the confined posture, with `/tmp` in memory, sends no
   usage data, and holds its configuration to its schema strictly.
+- **A run in which a curator failed ends as failed** (`ARCH-R431`). Configarr goes on to
+  the next curator and exits zero, so `args` repeats what it said of each that failed and
+  exits non-zero. `STOP_ON_ERROR` stays off, since it leaves the curators after the first
+  that failed unsynced.
+- **The adapter keeps when each curator was last synced** (`ARCH-R476`), in
+  `lemonfiber-synced.json` in its own directory, since Configarr's report holds its last run
+  alone. It takes each report in as it is written and never forgets an earlier sync for a
+  later run that failed.
 - **`configarr-adapter` fronts it**, speaks `quality.sync@1`, provides
   `quality.sync` and shares Configarr's configuration directory at
   `/configarr` (`ARCH-R339`).

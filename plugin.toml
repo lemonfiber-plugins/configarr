@@ -23,6 +23,9 @@ asks_for    = "Syncs the quality profiles at the times its schedule names, runs 
 user_mode   = "uid"
 posture     = "confined"
 tmpfs       = ["/tmp"]
+# Configarr goes on to the next curator where one fails and exits zero. This repeats what it
+# said of each that failed as the last lines, and exits as failed.
+args        = ["dumb-init", "sh", "-c", "set -o pipefail; node index.js 2>&1 | tee /tmp/configarr.log && ! grep 'Failure during configuring' /tmp/configarr.log"]
 schedule    = { setting = "configarr:schedule", default = "@daily" }
 
 [service.env]

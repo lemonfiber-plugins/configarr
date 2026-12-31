@@ -20,9 +20,11 @@
 
 pub mod catalogue;
 pub mod guidance;
+pub mod synced;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use lemonfiber_adapter_kit::shared::{Shared, SharedName, Unshared};
@@ -33,11 +35,10 @@ use lemonfiber_ports::service::{
 };
 use lemonfiber_ports::Instant;
 use sha2::{Digest as _, Sha256};
-use time::format_description::well_known::Rfc3339;
-use time::OffsetDateTime;
 
 use self::catalogue::{resolved, Guide};
-use self::guidance::{guidance, holds, instances, pointed, rewrite, section};
+use self::guidance::{guidance, holds, pointed, rewrite, section};
+use self::synced::{Kept, Report, KEPT};
 
 /// What a failure names Configarr as.
 const SERVICE: &str = "Configarr";
@@ -91,24 +92,11 @@ const LONGEST_HOST: usize = 253;
 /// The largest configuration an edit carries, as the core reads one.
 const LARGEST_EDIT: usize = 64 * 1024;
 
-/// One instance a report names as synced.
-#[derive(Debug, serde::Deserialize)]
-struct Reported {
-    #[serde(rename = "arrType")]
-    arr: String,
-    #[serde(rename = "instanceName")]
-    name: String,
-}
+/// What the log says before why a run could not be taken in.
+const UNKEPT: &str = "configarr-adapter: when Configarr last synced each curator was not kept";
 
-/// What Configarr's report holds of a run.
-#[derive(Debug, serde::Deserialize)]
-struct Report {
-    #[serde(rename = "generatedAt")]
-    generated: String,
-    #[serde(rename = "dryRun")]
-    dry_run: bool,
-    instances: Vec<Reported>,
-}
+/// How often Configarr's report is looked at for a run it has not taken in.
+const LOOKED_AT_EVERY: Duration = Duration::from_secs(5);
 
 /// What `config.yml` holds.
 enum Held {
@@ -123,14 +111,17 @@ enum Held {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Configarr {
     directory: PathBuf,
+    own: PathBuf,
 }
 
 impl Configarr {
-    /// The Configarr whose configuration directory is shared at `directory`.
+    /// The Configarr whose configuration directory is shared at `directory`, what the
+    /// adapter keeps of its runs held in `own`, a directory of the adapter's.
     #[must_use]
-    pub fn at(directory: &Path) -> Self {
+    pub fn at(directory: &Path, own: &Path) -> Self {
         Self {
             directory: directory.to_path_buf(),
+            own: own.to_path_buf(),
         }
     }
 
@@ -143,26 +134,12 @@ impl Configarr {
 
     /// What `file` holds, or none where it is not there.
     async fn read(&self, file: &str) -> Result<Option<String>, Failure> {
-        Shared::at(&self.directory)
-            .read(&SharedName::new(file).map_err(unshared)?)
-            .await
-            .map_err(unshared)?
-            .map(|bytes| {
-                String::from_utf8(bytes).map_err(|_| refused(&format!("{file} is not text")))
-            })
-            .transpose()
+        read_in(&self.directory, file).await
     }
 
     /// Write `contents` to `file` with `mode`, in one step.
     async fn put(&self, file: &str, contents: String, mode: u32) -> Result<(), Failure> {
-        Shared::at(&self.directory)
-            .write(
-                &SharedName::new(file).map_err(unshared)?,
-                contents.into_bytes(),
-                mode,
-            )
-            .await
-            .map_err(unshared)
+        put_in(&self.directory, file, contents, mode).await
     }
 
     /// What `config.yml` holds: the shipped file where there is none.
@@ -207,6 +184,9 @@ impl Configarr {
         mut presets: BTreeMap<String, Preset>,
     ) -> Result<String, Failure> {
         let (written, named, key) = rewritten(base, profiled)?;
+        if let Err(why) = self.noted().await {
+            eprintln!("{UNKEPT}: {why}");
+        }
         presets.insert(profiled.which.media_type().to_owned(), profiled.preset);
         let secrets = self.secrets(&named, key).await?;
         self.put(SECRETS, secrets, SECRET).await?;
@@ -296,31 +276,95 @@ impl Configarr {
         })
     }
 
-    /// When Configarr last synced the curator of `which`, as `configuration` names its
-    /// instances, in whole Unix seconds: none where no report is there, the last run was
-    /// a dry run, or the run it reports synced none of them.
-    async fn ran(&self, configuration: &str, which: Kind) -> Result<Option<Instant>, Failure> {
-        let Some(text) = self.read(REPORT).await? else {
-            return Ok(None);
-        };
-        let unreported = || refused(&format!("{REPORT} is not a report Configarr writes"));
-        let report: Report = serde_json::from_str(&text).map_err(|_| unreported())?;
-        let named = instances(configuration, which);
-        let arr = section(which).to_ascii_uppercase();
-        let synced = report
-            .instances
-            .iter()
-            .any(|one| one.arr == arr && named.contains(&one.name.as_str()));
-        if report.dry_run || !synced {
-            return Ok(None);
-        }
-        OffsetDateTime::parse(&report.generated, &Rfc3339)
-            .map(|generated| {
-                u64::try_from(generated.unix_timestamp())
-                    .ok()
-                    .map(Instant::from_seconds)
+    /// What the adapter kept of Configarr's runs: nothing where nothing is there or it is not
+    /// what the adapter writes.
+    async fn kept(&self) -> Result<Kept, Failure> {
+        Ok(read_in(&self.own, KEPT)
+            .await?
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default())
+    }
+
+    /// The run Configarr reported last, or none where no report is there.
+    async fn report(&self) -> Result<Option<Report>, Failure> {
+        self.read(REPORT)
+            .await?
+            .map(|text| {
+                Report::read(&text)
+                    .ok_or_else(|| refused(&format!("{REPORT} is not a report Configarr writes")))
             })
-            .map_err(|_| unreported())
+            .transpose()
+    }
+
+    /// When Configarr last synced the curator of `which`, as `configuration` names its
+    /// instances, in whole Unix seconds, or none where it never has. A report that cannot be
+    /// read is refused only where nothing is kept of an earlier sync.
+    async fn ran(&self, configuration: &str, which: Kind) -> Result<Option<Instant>, Failure> {
+        let kept = self.kept().await?;
+        let (kept, unread) = match self.report().await {
+            Ok(Some(report)) => (kept.taking(&report, configuration), None),
+            Ok(None) => (kept, None),
+            Err(why) => (kept, Some(why)),
+        };
+        match (kept.last(configuration, which), unread) {
+            (None, Some(why)) => Err(why),
+            (last, _) => Ok(last),
+        }
+    }
+
+    /// Take the run Configarr reported last into what is kept, where it is not yet. The
+    /// configuration is read first, so a report taken in before the configuration changed is
+    /// not taken in again under the new one.
+    async fn noted(&self) -> Result<(), Failure> {
+        let Some(configuration) = self.read(CONFIGURATION).await? else {
+            return Ok(());
+        };
+        let kept = self.kept().await?;
+        let Some(report) = self.report().await? else {
+            return Ok(());
+        };
+        let taken = kept.clone().taking(&report, &configuration);
+        if taken == kept {
+            return Ok(());
+        }
+        let text = serde_json::to_string(&taken).unwrap_or_default();
+        put_in(&self.own, KEPT, text, READABLE).await
+    }
+
+    /// Take in each run as Configarr reports it, for as long as this is waited on, since the
+    /// next run writes over the report.
+    pub async fn kept_noted(&self) {
+        let mut seen = None;
+        let mut said = None;
+        loop {
+            let modified = self.reported().await;
+            if modified != seen {
+                match self.noted().await {
+                    Ok(()) => {
+                        seen = modified;
+                        said = None;
+                    }
+                    Err(why) => {
+                        let why = why.to_string();
+                        if said.as_ref() != Some(&why) {
+                            eprintln!("{UNKEPT}: {why}");
+                        }
+                        said = Some(why);
+                    }
+                }
+            }
+            tokio::time::sleep(LOOKED_AT_EVERY).await;
+        }
+    }
+
+    /// When the report was written last, or none where there is none to read.
+    async fn reported(&self) -> Option<i64> {
+        let name = SharedName::new(REPORT).ok()?;
+        Shared::at(&self.directory)
+            .modified(&name)
+            .await
+            .ok()
+            .flatten()
     }
 }
 
@@ -378,6 +422,28 @@ impl Syncing for Configarr {
             applied: Applied::OnRestart,
         })
     }
+}
+
+/// What `file` in `directory` holds, or none where it is not there.
+async fn read_in(directory: &Path, file: &str) -> Result<Option<String>, Failure> {
+    Shared::at(directory)
+        .read(&SharedName::new(file).map_err(unshared)?)
+        .await
+        .map_err(unshared)?
+        .map(|bytes| String::from_utf8(bytes).map_err(|_| refused(&format!("{file} is not text"))))
+        .transpose()
+}
+
+/// Write `contents` to `file` in `directory` with `mode`, in one step.
+async fn put_in(directory: &Path, file: &str, contents: String, mode: u32) -> Result<(), Failure> {
+    Shared::at(directory)
+        .write(
+            &SharedName::new(file).map_err(unshared)?,
+            contents.into_bytes(),
+            mode,
+        )
+        .await
+        .map_err(unshared)
 }
 
 /// What putting `profiled` back over `held` starts from, and the hand edit it replaces

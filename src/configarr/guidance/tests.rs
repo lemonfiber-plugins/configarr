@@ -292,6 +292,7 @@ sonarr:
   # the one series instance
   series: # its name
     enabled: true
+    base_url: http://sonarr:8989 # beside it
     include:
       - template: 72dae194fc92bf828f32cde7744e51a1
   anime:
@@ -301,9 +302,21 @@ radarr:
     enabled: false
 ";
 
-    assert_eq!(instances(SHIPPED, Kind::Tv), ["series"]);
-    assert_eq!(instances(SHIPPED, Kind::Movies), ["films"]);
-    assert_eq!(instances(config, Kind::Tv), ["series", "anime"]);
-    assert_eq!(instances(config, Kind::Movies), ["films"]);
+    let named = |config, kind| {
+        instances(config, kind)
+            .into_iter()
+            .map(|instance| (instance.name, instance.base_url))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(named(SHIPPED, Kind::Tv), [("series", "http://sonarr:8989")]);
+    assert_eq!(
+        named(SHIPPED, Kind::Movies),
+        [("films", "http://radarr:7878")]
+    );
+    assert_eq!(
+        named(config, Kind::Tv),
+        [("series", "http://sonarr:8989"), ("anime", "")]
+    );
+    assert_eq!(named(config, Kind::Movies), [("films", "")]);
     assert!(instances("radarr:\n", Kind::Movies).is_empty());
 }

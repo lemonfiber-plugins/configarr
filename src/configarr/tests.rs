@@ -8,9 +8,16 @@ use lemonfiber_ports::service::{Applied, Catalogued, Failure, Profiled, Syncing 
 
 use super::catalogue::GuideFormat;
 use super::guidance::{guidance, holds};
-use super::{Configarr, Unread, CONFIGURATION, LARGEST_EDIT, PRESETS, REPORT, SECRETS, SHIPPED};
+use super::synced::KEPT;
+use super::{
+    Configarr, Unread, CONFIGURATION, LARGEST_EDIT, LOOKED_AT_EVERY, PRESETS, REPORT, SECRETS,
+    SHIPPED,
+};
 
 const KEY: &str = "curatorkey";
+
+/// A directory that is not there.
+const NOWHERE: &str = "/nonexistent/configarr-configuration";
 
 /// A configuration directory of its own, removed when dropped.
 struct Directory(PathBuf);
@@ -53,7 +60,7 @@ fn profiled(which: Kind, preset: Preset) -> Profiled {
 #[tokio::test]
 async fn a_preset_applied_is_written_with_its_key_owner_only_and_reads_back() {
     let directory = Directory::holding("apply", SHIPPED);
-    let configarr = Configarr::at(&directory.0);
+    let configarr = Configarr::at(&directory.0, &directory.0);
 
     assert!(matches!(
         configarr
@@ -92,7 +99,7 @@ async fn each_curator_keeps_its_own_key_and_preset_and_an_operators_secret_stays
         directory.0.join(SECRETS),
         "sonarr_api_key: \"old\"\nmine: \"kept\"\n",
     );
-    let configarr = Configarr::at(&directory.0);
+    let configarr = Configarr::at(&directory.0, &directory.0);
 
     assert!(configarr
         .apply(&profiled(Kind::Tv, Preset::HighQuality))
@@ -121,7 +128,7 @@ async fn each_curator_keeps_its_own_key_and_preset_and_an_operators_secret_stays
 #[tokio::test]
 async fn a_section_no_curator_was_pointed_at_stays_disabled_and_keyless() {
     let directory = Directory::holding("keyless", SHIPPED);
-    let configarr = Configarr::at(&directory.0);
+    let configarr = Configarr::at(&directory.0, &directory.0);
 
     assert!(configarr
         .apply(&profiled(Kind::Tv, Preset::Balanced))
@@ -139,7 +146,7 @@ async fn a_section_no_curator_was_pointed_at_stays_disabled_and_keyless() {
 #[tokio::test]
 async fn a_configuration_changed_by_hand_is_named_and_never_written_over() {
     let directory = Directory::holding("edited", SHIPPED);
-    let configarr = Configarr::at(&directory.0);
+    let configarr = Configarr::at(&directory.0, &directory.0);
     assert!(configarr
         .apply(&profiled(Kind::Tv, Preset::Balanced))
         .await
@@ -164,7 +171,7 @@ async fn a_configuration_changed_by_hand_is_named_and_never_written_over() {
 #[tokio::test]
 async fn a_preset_record_changed_by_hand_is_customised() {
     let directory = Directory::holding("record", SHIPPED);
-    let configarr = Configarr::at(&directory.0);
+    let configarr = Configarr::at(&directory.0, &directory.0);
     assert!(configarr
         .apply(&profiled(Kind::Tv, Preset::Balanced))
         .await
@@ -183,7 +190,7 @@ async fn a_preset_record_changed_by_hand_is_customised() {
 #[tokio::test]
 async fn an_address_or_key_out_of_its_grammar_is_refused_before_anything_is_written() {
     let directory = Directory::holding("grammar", SHIPPED);
-    let configarr = Configarr::at(&directory.0);
+    let configarr = Configarr::at(&directory.0, &directory.0);
 
     for (host, port, key) in [
         ("radarr\n", 7878, KEY),
@@ -215,7 +222,7 @@ async fn a_link_or_a_file_that_is_not_text_is_refused_naming_it() {
     let _ = std::fs::write(binary.0.join(CONFIGURATION), [0xff, 0xfe]);
 
     for at in [&linked, &binary] {
-        let refused = Configarr::at(&at.0)
+        let refused = Configarr::at(&at.0, &at.0)
             .apply(&profiled(Kind::Tv, Preset::Balanced))
             .await;
         assert!(
@@ -228,7 +235,7 @@ async fn a_link_or_a_file_that_is_not_text_is_refused_naming_it() {
 
 #[tokio::test]
 async fn a_directory_that_is_not_there_is_unavailable() {
-    let configarr = Configarr::at(Path::new("/nonexistent/configarr-configuration"));
+    let configarr = Configarr::at(Path::new(NOWHERE), Path::new(NOWHERE));
 
     assert!(!configarr.answers().await);
     assert!(matches!(
@@ -240,7 +247,7 @@ async fn a_directory_that_is_not_there_is_unavailable() {
 #[tokio::test]
 async fn a_configuration_that_is_the_adapters_own_has_no_edit_and_reapply_is_apply() {
     let directory = Directory::holding("own", SHIPPED);
-    let configarr = Configarr::at(&directory.0);
+    let configarr = Configarr::at(&directory.0, &directory.0);
 
     assert!(matches!(
         configarr.edited(&profiled(Kind::Tv, Preset::Maximum)).await,
@@ -263,7 +270,7 @@ async fn a_configuration_that_is_the_adapters_own_has_no_edit_and_reapply_is_app
 #[tokio::test]
 async fn a_hand_edit_is_answered_whole_beside_what_putting_the_profiles_back_writes() {
     let directory = Directory::holding("handed", SHIPPED);
-    let configarr = Configarr::at(&directory.0);
+    let configarr = Configarr::at(&directory.0, &directory.0);
     assert!(configarr
         .apply(&profiled(Kind::Movies, Preset::Maximum))
         .await
@@ -291,7 +298,7 @@ async fn a_hand_edit_is_answered_whole_beside_what_putting_the_profiles_back_wri
 async fn reapply_writes_over_a_hand_edit_and_answers_what_it_replaced() {
     let directory = Directory::holding("reapply", "sonarr:\n  mine: {}\n");
     let _ = std::fs::write(directory.0.join(PRESETS), "not json");
-    let configarr = Configarr::at(&directory.0);
+    let configarr = Configarr::at(&directory.0, &directory.0);
 
     let answer = configarr
         .reapply(&profiled(Kind::Tv, Preset::Maximum))
@@ -319,7 +326,7 @@ async fn reapply_writes_over_a_hand_edit_and_answers_what_it_replaced() {
 async fn an_edit_larger_than_an_edit_carries_is_refused_and_left() {
     let large = format!("# {}\n", "a".repeat(LARGEST_EDIT));
     let directory = Directory::holding("large", &large);
-    let configarr = Configarr::at(&directory.0);
+    let configarr = Configarr::at(&directory.0, &directory.0);
 
     for answer in [
         configarr
@@ -346,7 +353,9 @@ async fn an_edit_asked_with_a_curator_out_of_grammar_is_refused() {
     asked.port = 0;
 
     assert!(matches!(
-        Configarr::at(&directory.0).edited(&asked).await,
+        Configarr::at(&directory.0, &directory.0)
+            .edited(&asked)
+            .await,
         Err(Failure::Refused { .. })
     ));
 }
@@ -406,7 +415,7 @@ fn report(dry_run: bool, instances: &str) -> String {
 async fn a_preset_is_answered_from_the_guides_and_the_report_of_the_last_run() {
     let directory = Directory::holding("intended", SHIPPED);
     guides(&directory);
-    let configarr = Configarr::at(&directory.0);
+    let configarr = Configarr::at(&directory.0, &directory.0);
     let asked = profiled(Kind::Tv, Preset::Balanced);
     let ran = |answered: Result<Catalogued, Failure>| match answered {
         Ok(Catalogued::Read { intended }) => {
@@ -453,7 +462,7 @@ async fn a_preset_is_answered_from_the_guides_and_the_report_of_the_last_run() {
 async fn a_report_configarr_did_not_write_is_refused_naming_it() {
     let directory = Directory::holding("intended-report", SHIPPED);
     guides(&directory);
-    let configarr = Configarr::at(&directory.0);
+    let configarr = Configarr::at(&directory.0, &directory.0);
     let asked = profiled(Kind::Tv, Preset::Balanced);
 
     for written in [
@@ -471,7 +480,7 @@ async fn a_report_configarr_did_not_write_is_refused_naming_it() {
 #[tokio::test]
 async fn guides_not_cloned_or_not_read_are_answered_unreadable_with_why() {
     let directory = Directory::holding("intended-guides", SHIPPED);
-    let configarr = Configarr::at(&directory.0);
+    let configarr = Configarr::at(&directory.0, &directory.0);
     let asked = profiled(Kind::Tv, Preset::Balanced);
 
     assert!(matches!(
@@ -547,9 +556,124 @@ async fn a_configuration_changed_by_hand_answers_no_catalogue() {
     guides(&directory);
 
     assert!(matches!(
-        Configarr::at(&directory.0)
+        Configarr::at(&directory.0, &directory.0)
             .intended(&profiled(Kind::Tv, Preset::Balanced))
             .await,
         Err(Failure::Refused { .. })
     ));
+}
+
+/// A report of a run at `second` of one minute that synced the curators of `kinds`.
+fn run(second: u64, kinds: &[Kind]) -> String {
+    let synced: Vec<&str> = kinds
+        .iter()
+        .map(|kind| match kind {
+            Kind::Tv => r#"{"arrType": "SONARR", "instanceName": "series", "entries": []}"#,
+            Kind::Movies => r#"{"arrType": "RADARR", "instanceName": "films", "entries": []}"#,
+        })
+        .collect();
+    format!(
+        r#"{{"generatedAt": "2026-12-02T17:08:{second:02}.374Z", "dryRun": false, "instances": [{}]}}"#,
+        synced.join(",")
+    )
+}
+
+/// When [`run`]'s run at `second` was.
+fn at(second: u64) -> Option<lemonfiber_ports::Instant> {
+    Some(lemonfiber_ports::Instant::from_seconds(
+        GENERATED - 36 + second,
+    ))
+}
+
+#[tokio::test]
+async fn a_curator_whose_sync_failed_keeps_when_it_was_last_synced() {
+    let directory = Directory::holding("failed-sync", SHIPPED);
+    let own = Directory::new("failed-sync-own");
+    let configarr = Configarr::at(&directory.0, &own.0);
+    let reported = |text: &str| {
+        let _ = std::fs::write(directory.0.join(REPORT), text);
+    };
+
+    reported(&run(1, &[Kind::Tv, Kind::Movies]));
+    assert!(configarr.noted().await.is_ok());
+    reported(&run(2, &[Kind::Movies]));
+    assert_eq!(configarr.ran(SHIPPED, Kind::Tv).await.ok(), Some(at(1)));
+    assert!(configarr.noted().await.is_ok());
+
+    let started_again = Configarr::at(&directory.0, &own.0);
+    for text in [run(2, &[Kind::Movies]), "{".to_owned()] {
+        reported(&text);
+        assert_eq!(started_again.ran(SHIPPED, Kind::Tv).await.ok(), Some(at(1)));
+        assert_eq!(
+            started_again.ran(SHIPPED, Kind::Movies).await.ok(),
+            Some(at(2))
+        );
+    }
+
+    let _ = std::fs::write(own.0.join(KEPT), "{");
+    reported(&run(3, &[Kind::Tv]));
+    assert_eq!(started_again.ran(SHIPPED, Kind::Tv).await.ok(), Some(at(3)));
+}
+
+#[tokio::test]
+async fn a_curator_at_another_address_was_never_synced_until_it_is() {
+    let directory = Directory::holding("moved-curator", SHIPPED);
+    let own = Directory::new("moved-curator-own");
+    let configarr = Configarr::at(&directory.0, &own.0);
+    let _ = std::fs::write(directory.0.join(REPORT), run(1, &[Kind::Tv]));
+
+    assert!(configarr
+        .apply(&profiled(Kind::Tv, Preset::Balanced))
+        .await
+        .is_ok());
+    let moved = directory.file(CONFIGURATION);
+
+    assert_eq!(configarr.ran(SHIPPED, Kind::Tv).await.ok(), Some(at(1)));
+    assert_eq!(configarr.ran(&moved, Kind::Tv).await.ok(), Some(None));
+    let _ = std::fs::write(directory.0.join(REPORT), run(2, &[Kind::Tv]));
+    assert_eq!(configarr.ran(&moved, Kind::Tv).await.ok(), Some(at(2)));
+}
+
+#[tokio::test(start_paused = true)]
+async fn each_run_is_kept_with_nobody_asking() {
+    let directory = Directory::holding("kept-noted", SHIPPED);
+    let own = Directory::new("kept-noted-own");
+    let configarr = Configarr::at(&directory.0, &own.0);
+    let waited = || tokio::time::timeout(LOOKED_AT_EVERY * 3, configarr.kept_noted());
+
+    let _ = std::fs::write(directory.0.join(REPORT), "{");
+    assert!(waited().await.is_err());
+    assert!(own.file(KEPT).is_empty());
+
+    let _ = std::fs::write(directory.0.join(REPORT), run(1, &[Kind::Tv]));
+    assert!(waited().await.is_err());
+    let _ = std::fs::remove_file(directory.0.join(REPORT));
+
+    assert_eq!(configarr.ran(SHIPPED, Kind::Tv).await.ok(), Some(at(1)));
+    assert!(configarr.noted().await.is_ok());
+}
+
+#[tokio::test]
+async fn nothing_is_kept_of_a_run_without_a_configuration() {
+    let directory = Directory::new("unconfigured");
+    let _ = std::fs::write(directory.0.join(REPORT), run(1, &[Kind::Tv]));
+
+    assert!(Configarr::at(&directory.0, &directory.0)
+        .noted()
+        .await
+        .is_ok());
+
+    assert!(directory.file(KEPT).is_empty());
+}
+
+#[tokio::test]
+async fn a_preset_is_applied_though_the_last_run_cannot_be_kept() {
+    let directory = Directory::holding("unkept", SHIPPED);
+    let _ = std::fs::write(directory.0.join(REPORT), run(1, &[Kind::Tv]));
+
+    let applied = Configarr::at(&directory.0, Path::new(NOWHERE))
+        .apply(&profiled(Kind::Tv, Preset::Balanced))
+        .await;
+
+    assert_eq!(applied.ok(), Some(Applied::OnRestart));
 }

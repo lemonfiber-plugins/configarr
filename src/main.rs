@@ -32,13 +32,18 @@ async fn serve(settings: &Settings) -> Result<(), String> {
     if key.is_empty() {
         return Err("the plugin's key is empty".to_owned());
     }
-    let configarr = Configarr::at(std::path::Path::new(&settings.upstream));
+    let configarr = Arc::new(Configarr::at(
+        std::path::Path::new(&settings.upstream),
+        &settings.configuration,
+    ));
     let listener = tokio::net::TcpListener::bind(&settings.listen)
         .await
         .map_err(|why| format!("{} could not be listened on: {why}", settings.listen))?;
     eprintln!("configarr-adapter: answering on {}", settings.listen);
+    let noting = Arc::clone(&configarr);
+    tokio::spawn(async move { noting.kept_noted().await });
     lemonfiber_adapter_kit::serving(
-        configarr_adapter::adapter::kit(key, Arc::new(configarr)),
+        configarr_adapter::adapter::kit(key, configarr),
         listener,
         stopped(),
     )

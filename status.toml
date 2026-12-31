@@ -8,11 +8,11 @@
 # row.
 
 requirement = [
-  { id = "ARCH-R476", state = "partial", evidence = ["src/configarr.rs::intended", "src/configarr/catalogue.rs::resolved", "tests/synced.rs::every_preset_is_answered_as_configarr_synced_its_profile"] },
-  { id = "ARCH-R431", state = "done", evidence = ["plugin.toml", "tests/manifest.rs::the_pinned_core_refuses_nothing_in_the_manifest", "tests/manifest.rs::configarr_runs_at_the_times_its_schedule_names"] },
+  { id = "ARCH-R476", state = "done", evidence = ["src/configarr.rs::intended", "src/configarr/catalogue.rs::resolved", "src/configarr/synced.rs", "tests/synced.rs::every_preset_is_answered_as_configarr_synced_its_profile", "src/configarr/tests.rs::guides_not_cloned_or_not_read_are_answered_unreadable_with_why", "src/configarr/tests.rs::a_curator_whose_sync_failed_keeps_when_it_was_last_synced", "src/configarr/tests.rs::each_run_is_kept_with_nobody_asking"] },
+  { id = "ARCH-R431", state = "done", evidence = ["plugin.toml", "tests/manifest.rs::the_pinned_core_refuses_nothing_in_the_manifest", "tests/manifest.rs::configarr_runs_at_the_times_its_schedule_names", "tests/manifest.rs::a_run_in_which_a_curator_failed_ends_as_failed_with_why_as_its_last_line"] },
   { id = "F14-R6", state = "done", evidence = ["src/adapter.rs", "tests/conformance.rs::every_case_the_manifest_declares_passes_the_judge_the_core_reads_recordings_with"] },
   { id = "F14-R13", state = "done", evidence = ["src/adapter.rs", "tests/manifest.rs::the_adapter_names_the_image_of_the_configarr_it_fronts", "tests/conformance.rs::every_case_the_manifest_declares_passes_the_judge_the_core_reads_recordings_with"] },
-  { id = "F14-R15", state = "done", evidence = ["Cargo.toml", "Dockerfile", ".github/workflows/release.yml", "tests/targets.rs::every_core_crate_is_pinned_at_the_core_targets_toml_names", "tests/conformance.rs::the_manifest_names_the_image_and_version_this_crate_publishes"] },
+  { id = "F14-R15", state = "done", evidence = ["Cargo.toml", "Dockerfile", ".github/workflows/plugin.yml", "tests/targets.rs::every_core_crate_is_pinned_at_the_core_targets_toml_names", "tests/conformance.rs::the_manifest_names_the_image_and_version_this_crate_publishes"] },
   { id = "F14-R27", state = "done", evidence = ["Dockerfile", ".github/workflows/adapter.yml"] },
   { id = "F14-R31", state = "done", evidence = ["plugin.toml", "config/configarr/config.yml", "src/configarr.rs", "src/configarr/guidance.rs", "tests/conformance.rs::every_case_the_manifest_declares_passes_the_judge_the_core_reads_recordings_with"] },
   { id = "ARCH-R988", state = "done", evidence = ["tests/conformance.rs::every_case_the_manifest_declares_passes_the_judge_the_core_reads_recordings_with", "tests/conformance.rs::the_adapter_says_it_speaks_each_contract_exactly_as_the_manifest_names_it"] },

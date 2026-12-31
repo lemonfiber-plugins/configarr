@@ -75,7 +75,7 @@ fn it_says_it_speaks_quality_sync_for_the_configarr_its_recordings_were_taken_fr
 #[tokio::test]
 async fn it_answers_every_operation_it_says_it_offers_and_no_other() {
     let directory = Directory::new("offers");
-    let configarr = Arc::new(Configarr::at(&directory.0));
+    let configarr = Arc::new(Configarr::at(&directory.0, &directory.0));
 
     assert_eq!(
         unborne(&kit(a_key(), configarr), &[]).await,
@@ -86,7 +86,7 @@ async fn it_answers_every_operation_it_says_it_offers_and_no_other() {
 #[tokio::test]
 async fn it_names_itself_under_the_key_and_to_nobody_else() {
     let directory = Directory::new("about");
-    let configarr = Arc::new(Configarr::at(&directory.0));
+    let configarr = Arc::new(Configarr::at(&directory.0, &directory.0));
 
     let (status, body) = answered(
         Arc::clone(&configarr),
@@ -106,7 +106,7 @@ async fn it_names_itself_under_the_key_and_to_nobody_else() {
 #[tokio::test]
 async fn it_is_ready_while_configarrs_configuration_directory_is_there() {
     let directory = Directory::new("ready");
-    let configarr = Arc::new(Configarr::at(&directory.0));
+    let configarr = Arc::new(Configarr::at(&directory.0, &directory.0));
     let (_, before) = answered(
         Arc::clone(&configarr),
         "GET",
@@ -127,7 +127,7 @@ async fn it_is_ready_while_configarrs_configuration_directory_is_there() {
 async fn a_preset_applied_over_the_contract_is_written_and_read_back() {
     let directory = Directory::new("apply");
     assert!(std::fs::create_dir_all(&directory.0).is_ok());
-    let configarr = Arc::new(Configarr::at(&directory.0));
+    let configarr = Arc::new(Configarr::at(&directory.0, &directory.0));
 
     let (status, _) = answered(
         Arc::clone(&configarr),
