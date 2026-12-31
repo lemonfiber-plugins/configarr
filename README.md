@@ -19,6 +19,12 @@ built from this repository, and its image is published from every commit on
 beside Configarr, sharing Configarr's configuration directory. The catalogue's
 pin moves by a reviewed pull request.
 
+A run in which a curator failed ends as failed, with what Configarr said of it as its
+last lines; the curators that did not fail are synced all the same. The adapter keeps when
+each curator was last synced, since Configarr's report holds its last run alone. Where two
+runs end while the adapter is not running, it misses the first, and answers an earlier time
+for a curator only that run synced, never a later one.
+
 ## What is here
 
 | Path | What it is |
