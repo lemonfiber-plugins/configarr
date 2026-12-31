@@ -84,3 +84,22 @@ fn configarr_clones_the_guides_and_writes_its_report_where_the_adapter_reads_the
         format!("{directory}/{}", configarr_adapter::configarr::REPORT)
     );
 }
+
+#[test]
+fn configarr_runs_at_the_times_its_schedule_names() {
+    let read: Result<lemonfiber_plugin::Manifest, _> = toml::from_str(&manifest());
+    let schedule = read
+        .ok()
+        .and_then(|manifest| {
+            manifest
+                .services
+                .into_iter()
+                .find(|service| service.id == "configarr")
+        })
+        .and_then(|service| service.schedule)
+        .map(|schedule| (schedule.setting, schedule.default));
+    assert_eq!(
+        schedule,
+        Some(("configarr:schedule".to_owned(), "@daily".to_owned()))
+    );
+}
