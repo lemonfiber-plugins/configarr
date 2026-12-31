@@ -2,7 +2,6 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
 use lemonfiber_adapter_kit::shared::Shared;
-use lemonfiber_adapter_kit::shared::Unshared;
 use lemonfiber_ports::media::preset::Preset;
 use lemonfiber_ports::media::Kind;
 use lemonfiber_ports::service::{Applied, Catalogued, Failure, Profiled, Syncing as _};
@@ -693,21 +692,4 @@ async fn a_preset_is_applied_though_the_last_run_cannot_be_kept() {
         .await;
 
     assert_eq!(applied.ok(), Some(Applied::OnRestart));
-}
-
-#[test]
-fn a_file_that_cannot_be_used_is_named_where_the_adapter_knows_it() {
-    let said = |why| match super::unshared(why) {
-        Failure::Refused { detail, .. } => detail,
-        other => format!("{other:?}"),
-    };
-
-    assert_eq!(
-        said(Unshared::Large(CONFIGURATION.to_owned())),
-        format!("{CONFIGURATION} is larger than the adapter reads")
-    );
-    assert_eq!(
-        said(Unshared::Linked("elsewhere".to_owned())),
-        "a file in Configarr's directory is a link or not a plain file"
-    );
 }

@@ -27,7 +27,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use lemonfiber_adapter_kit::guarding::own;
+use lemonfiber_adapter_kit::guarding::{sentence, Part};
 use lemonfiber_adapter_kit::shared::{Shared, SharedName, Unshared};
 use lemonfiber_ports::media::preset::Preset;
 use lemonfiber_ports::media::Kind;
@@ -40,20 +40,6 @@ use sha2::{Digest as _, Sha256};
 use self::catalogue::{resolved, Guide};
 use self::guidance::{guidance, holds, pointed, rewrite, section};
 use self::synced::{Kept, Report, KEPT};
-
-/// `$what` said of `$file`, named where it is one of these, as one fixed sentence.
-macro_rules! of_file {
-    ($file:expr, $what:literal) => {
-        match $file {
-            "config.yml" => concat!("config.yml", $what),
-            "secrets.yml" => concat!("secrets.yml", $what),
-            "lemonfiber-presets.json" => concat!("lemonfiber-presets.json", $what),
-            "diff-report.json" => concat!("diff-report.json", $what),
-            "lemonfiber-synced.json" => concat!("lemonfiber-synced.json", $what),
-            _ => concat!("a file in Configarr's directory", $what),
-        }
-    };
-}
 
 /// What a failure names Configarr as.
 const SERVICE: &str = "Configarr";
@@ -148,7 +134,7 @@ impl Configarr {
     }
 
     /// What `file` holds, or none where it is not there.
-    async fn read(&self, file: &str) -> Result<Option<String>, Failure> {
+    async fn read(&self, file: &'static str) -> Result<Option<String>, Failure> {
         read_in(&self.directory, file).await
     }
 
@@ -305,8 +291,12 @@ impl Configarr {
         self.read(REPORT)
             .await?
             .map(|text| {
-                Report::read(&text)
-                    .ok_or_else(|| refused("diff-report.json is not a report Configarr writes"))
+                Report::read(&text).ok_or_else(|| {
+                    refused_saying(&[
+                        Part::Own(REPORT),
+                        Part::Own(" is not a report Configarr writes"),
+                    ])
+                })
             })
             .transpose()
     }
@@ -440,12 +430,15 @@ impl Syncing for Configarr {
 }
 
 /// What `file` in `directory` holds, or none where it is not there.
-async fn read_in(directory: &Path, file: &str) -> Result<Option<String>, Failure> {
+async fn read_in(directory: &Path, file: &'static str) -> Result<Option<String>, Failure> {
     Shared::at(directory)
         .read(&SharedName::new(file).map_err(unshared)?)
         .await
         .map_err(unshared)?
-        .map(|bytes| String::from_utf8(bytes).map_err(|_| refused(of_file!(file, " is not text"))))
+        .map(|bytes| {
+            String::from_utf8(bytes)
+                .map_err(|_| refused_saying(&[Part::Own(file), Part::Own(" is not text")]))
+        })
         .transpose()
 }
 
@@ -476,9 +469,12 @@ fn over(
         Held::Theirs(on_disk) => on_disk,
     };
     if on_disk.len() > LARGEST_EDIT {
-        return Err(refused(
-            "config.yml is larger than the 65536 bytes an edit carries",
-        ));
+        return Err(refused_saying(&[
+            Part::Own(CONFIGURATION),
+            Part::Own(" is larger than the "),
+            Part::Number(u64::try_from(LARGEST_EDIT).unwrap_or_default()),
+            Part::Own(" bytes an edit carries"),
+        ]));
     }
     let base = put_back(presets, profiled.which);
     let (preset, _, _) = rewritten(&base, profiled)?;
@@ -531,7 +527,12 @@ fn address(host: &str, port: u16) -> Result<String, Failure> {
     if plain {
         Ok(format!("http://{host}:{port}"))
     } else {
-        Err(refused("a curator's host and port are not an address"))
+        Err(refused_saying(&[
+            Part::Asked(host),
+            Part::Own(" on port "),
+            Part::Number(u64::from(port)),
+            Part::Own(" is not a curator's address"),
+        ]))
     }
 }
 
@@ -565,14 +566,22 @@ fn ours(held: &str) -> Option<&str> {
 
 /// The refusal of a configuration someone changed by hand.
 fn customised() -> Failure {
-    refused("config.yml was changed by hand, so it is left as it is")
+    refused_saying(&[
+        Part::Own(CONFIGURATION),
+        Part::Own(" was changed by hand, so it is left as it is"),
+    ])
 }
 
-/// A refusal for `why`, a sentence of the adapter's own.
+/// A refusal for `why`, a sentence written into the adapter.
 fn refused(why: &'static str) -> Failure {
+    refused_saying(&[Part::Own(why)])
+}
+
+/// A refusal for the sentence `parts` make together.
+fn refused_saying(parts: &[Part<'_>]) -> Failure {
     Failure::Refused {
         service: SERVICE.to_owned(),
-        detail: own(why),
+        detail: sentence(parts),
     }
 }
 
@@ -617,12 +626,7 @@ fn unshared(why: Unshared) -> Failure {
         Unshared::Failed(..) => Failure::Unavailable {
             service: SERVICE.to_owned(),
         },
-        Unshared::Large(file) => {
-            refused(of_file!(file.as_str(), " is larger than the adapter reads"))
-        }
-        Unshared::Linked(file) | Unshared::Named(file) => {
-            refused(of_file!(file.as_str(), " is a link or not a plain file"))
-        }
+        refusal => refused_saying(&[Part::Unshared(&refusal)]),
     }
 }
 
