@@ -50,6 +50,15 @@ provides      = ["quality.sync"]
 shares_config = "/configarr"
 posture       = "confined"
 
+[service.offers."quality.sync@1"]
+operations = [
+  "applied",
+  "apply",
+  "edited",
+  "intended",
+  "reapply",
+]
+
 [[proof]]
 id      = "configarr.version"
 service = "configarr"
